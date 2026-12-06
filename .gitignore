@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# 本地/私密内容
+*.local
+.env
+.env.*
+!.env.example
+/private/
+/scratch/
+
+# git_codes: 源码不入库，只保留超链接清单
+/git_codes/*
+!/git_codes/README.md
+!/git_codes/manifest.json
+
+# Python / 工具缓存
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+
+# 日志与临时文件
+*.log
+*.tmp
+*.swp

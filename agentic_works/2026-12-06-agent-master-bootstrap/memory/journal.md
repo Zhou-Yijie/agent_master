@@ -1,0 +1,48 @@
+# 对话与行为日志
+
+> 只追加，不改写。每条 3–8 行，写清“做了什么、为什么、证据、下一步”。
+> 细节放 `../notes/`，不要贴完整对话或大段日志。时间格式 `YYYY-MM-DD HH:MM`（Asia/Shanghai）。
+
+<!--
+## YYYY-MM-DD HH:MM — 一句话标题
+- 请求/目标:
+- 动作:
+- 结果/证据:
+- 决策/风险:
+- 下一步:
+-->
+
+## 2026-12-06 11:27 — 创建任务
+- 请求/目标: 构建 agent_master 个人 Agent 工作区框架
+- 动作: 初始化任务卡与记忆骨架
+- 结果/证据: `agentic_works/2026-12-06-agent-master-bootstrap`
+- 决策/风险: 待补充
+- 下一步: 在任务卡中明确目标、范围与验收标准
+
+## 2026-12-06 11:28 — 调研 DSH 的指令与技能发现规则
+- 请求/目标: 确认 DSH 如何加载规则与技能，避免搭出“看起来对、实际不生效”的目录
+- 动作: 读安装版 DSH 文档 `docs/subsystems/skills.zh.md`、`dsh-agent-instructions` 与 `dsh-skill-filesystem` 的 README；检查项目根、技能根、AGENTS.md 发现链
+- 结果/证据: 技能根只有 `.dsh/skills` 与 `.agents/skills`，不递归；AGENTS.md 从项目根到 cwd 自动加载；`projectRoot` = 最近含 `.git` 的祖先
+- 决策/风险: 顶层 `skills/` 必须桥接；根 AGENTS.md 可直接生效，无需额外插件
+- 下一步: 按此约束设计目录与技能接入
+
+## 2026-12-06 11:28 — 确定分层、记忆协议与源码指针方案
+- 请求/目标: 把用户四点想法落成可执行框架
+- 动作: 确定四层资产（任务/知识/技能/源码指针）+ 规则层 + 工具层；设计 journal/conclusions/open-questions 记忆协议与知识晋升五问
+- 结果/证据: `docs/architecture.md` 的 D1–D7 与失败模式表
+- 决策/风险: `git_codes` 用 manifest 指针而非 submodule；所有任务共用一个 DSH workspace；索引生成不手写
+- 下一步: 写目录说明、模板与 `am.py`
+
+## 2026-12-06 11:28 — 落盘结构、模板、工具与技能桥接
+- 请求/目标: 让框架可重复执行，而不是只写一堆 README
+- 动作: 写根入口/AGENTS.md/.gitignore；写四目录 README 与任务/知识模板；实现 `tools/am.py`；建 `.dsh/skills -> ../skills`
+- 结果/证据: `tools/am.py --help` 可用；创建本任务与 `knowledge/dsh-skill-discovery.md`
+- 决策/风险: 工具只依赖标准库；`link sync` 不 reset 已有仓库；`check` 只读
+- 下一步: 索引、体检、修正问题
+
+## 2026-12-06 11:36 — 独立评审：修路径越界与安全门禁
+- 请求/目标: 独立评审框架，优先修会导致数据损坏或假安全的问题
+- 动作: 修 `resolve_task` 的 `../knowledge` 路径越界；`check` 增加密钥内容扫描、URL userinfo 拒绝、>5MiB error、未入库警告、done/引用/陈旧检查；移除不可用的 local kind；统一 `related_knowledge`/`claims`
+- 结果/证据: 临时副本中 5 种越界引用全部被拒，`knowledge/README.md` 校验和不变；`am.py check` 28 项通过、1 个警告（框架未入库）
+- 决策/风险: 未提交首个 commit；`check` 会持续提示 clone 不可恢复，直到提交
+- 下一步: 用户确认取舍与是否提交；补 `projects/` 层或工具测试进 v0.2
