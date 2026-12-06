@@ -57,7 +57,8 @@ project: "agent-master"
 - [x] `tools/am.py check` 无错误
 - [x] `docs/architecture.md` 与 `docs/skills.md` 解释关键取舍
 - [x] 无密钥/私密内容入库
-- [x] 框架已本地提交（commit `ae6b80f`，未 push）
+- [x] 框架已本地提交（最新 `97d5809`）
+- [ ] 已 push 到 origin（等待 GitHub 凭据：PAT 或授权 SSH key）
 - [x] `projects/` 项目层可用：项目卡、任务归属、项目索引
 - [x] 知识闸门生效：临时任务 `kb new` 被拒，项目任务可晋升；已有知识迁移到 `agent-master`
 - [x] 任务模板含 `work/` 与 `.gitignore`；`check` 提示 work 体积

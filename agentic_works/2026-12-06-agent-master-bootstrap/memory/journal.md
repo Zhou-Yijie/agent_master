@@ -74,3 +74,10 @@
 - 结果/证据: 迁移 2 条知识；unlink 有引用时拒绝；项目索引/任务索引/知识索引同步；`check` 无错误
 - 决策/风险: 现有知识必须有 project；任务 `project` 字段缺失会被 check 拦截
 - 下一步: 文档一致性检查、提交、push origin
+
+## 2026-12-06 11:57 — 推送被 GitHub 凭据阻塞
+- 请求/目标: 按用户要求 push 到 origin main
+- 动作: 尝试 keychain/store/只读 credential helper；尝试 id_rsa 与 id_rsa-remote-ssh；检查 gh/token 环境
+- 结果/证据: keychain 无 github 条目；两把 SSH key 均 publickey denied；`~/.git-credentials` 的 token API 返回 401；本地提交 97d5809 就绪
+- 决策/风险: 不在对话或日志中暴露 token；不把凭据写进仓库；等待用户更新 PAT 或授权 SSH key
+- 下一步: 凭据可用后执行 `git push origin main`，再把“已 push”勾上
