@@ -60,6 +60,7 @@
 - 状态: confirmed
 - 日期: 2026-12-06
 - 证据: `check_recovery` 在框架未跟踪时给出警告；此前 `check` 全绿但 clone 只有 README。
+- 证据: commit `ae6b80f` 后，`check_recovery` 转为通过，整体 29 项通过 / 0 警告 / 0 错误。
 - 影响: 首个 commit 前用户会看到明确警告；`check` 的“全绿”不再等于“可恢复”。
 - 备注: 警告而非错误，避免与“提交前跑 check”形成鸡生蛋死锁；提交后自动转为通过。
 

@@ -46,3 +46,10 @@
 - 结果/证据: 临时副本中 5 种越界引用全部被拒，`knowledge/README.md` 校验和不变；`am.py check` 28 项通过、1 个警告（框架未入库）
 - 决策/风险: 未提交首个 commit；`check` 会持续提示 clone 不可恢复，直到提交
 - 下一步: 用户确认取舍与是否提交；补 `projects/` 层或工具测试进 v0.2
+
+## 2026-12-06 11:37 — 提交框架首个 commit（未 push）
+- 请求/目标: 让框架真正可恢复，而不是只存在于工作区
+- 动作: `git add -A` 后提交 33 个文件；提交信息 `chore: bootstrap agent_master personal agent workspace`
+- 结果/证据: commit `ae6b80f`；`tools/am.py check` 29 项通过、0 警告、0 错误；工作区干净
+- 决策/风险: 只做本地 commit，没有 push；推送需用户确认
+- 下一步: 用户确认框架取舍后，决定是否 push 与开启 v0.2

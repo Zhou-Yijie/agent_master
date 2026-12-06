@@ -53,6 +53,7 @@ claims: []
 - [x] `tools/am.py check` 无错误
 - [x] `docs/architecture.md` 与 `docs/skills.md` 解释关键取舍
 - [x] 无密钥/私密内容入库
+- [x] 框架已本地提交（commit `ae6b80f`，未 push）
 
 ## 计划
 
