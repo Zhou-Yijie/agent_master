@@ -7,6 +7,7 @@ updated: "2026-12-06"
 tags: ["workspace", "framework", "dsh"]
 related_knowledge: ["kb-dsh-skill-discovery", "kb-cli-path-containment"]
 related_git_codes: []
+related_tasks: []
 claims: []
 ---
 

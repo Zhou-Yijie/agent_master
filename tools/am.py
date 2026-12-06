@@ -1034,6 +1034,7 @@ def check_tasks(check):
     repo_names = {
         str(item.get("name")) for item in manifest["repos"] if item.get("name")
     }
+    task_names = {path.name for path in tasks}
     for path in tasks:
         task = read_task(path)
         if not task:
@@ -1080,6 +1081,13 @@ def check_tasks(check):
             for ref in related_repos:
                 if str(ref) not in repo_names:
                     check.warn("%s 的 related_git_codes 找不到: %s" % (label, ref))
+        related_tasks = data.get("related_tasks", [])
+        if related_tasks and not isinstance(related_tasks, list):
+            check.warn("%s 的 related_tasks 应为列表" % label)
+        elif isinstance(related_tasks, list):
+            for ref in related_tasks:
+                if str(ref) not in task_names:
+                    check.warn("%s 的 related_tasks 找不到: %s" % (label, ref))
         claims = data.get("claims", [])
         if claims and not isinstance(claims, list):
             check.warn("%s 的 claims 应为列表" % label)

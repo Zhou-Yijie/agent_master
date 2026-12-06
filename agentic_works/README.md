@@ -8,7 +8,7 @@
 
 - 日期用创建日，不随状态改名；持续三周也不改名。
 - slug 用英文/数字/连字符；标题可以是中文，放在任务卡 frontmatter。
-- 一个任务一个目标；大目标拆成多个任务，用 `related` 互链。
+- 一个任务一个目标；大目标拆成多个任务，用 `related_tasks` 互链。
 - 没有明确任务时不要在这里乱建目录：先建任务卡，或把临时材料放仓库根的 `scratch/`（不入库）。
 
 创建：
@@ -46,6 +46,8 @@ updated: 2026-12-06
 tags: []
 related_knowledge: []
 related_git_codes: []
+related_tasks: []
+claims: []
 ---
 ```
 

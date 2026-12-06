@@ -53,3 +53,10 @@
 - 结果/证据: commit `ae6b80f`；`tools/am.py check` 29 项通过、0 警告、0 错误；工作区干净
 - 决策/风险: 只做本地 commit，没有 push；推送需用户确认
 - 下一步: 用户确认框架取舍后，决定是否 push 与开启 v0.2
+
+## 2026-12-06 11:37 — 补齐 related_tasks 与 claims 字段
+- 请求/目标: 修复评审指出的 `related` 字段漂移
+- 动作: 任务模板/任务卡/README 增加 `related_tasks` 与 `claims`；`check` 校验 related_tasks 目标存在
+- 结果/证据: `tools/am.py check` 29 项通过、0 警告、0 错误
+- 决策/风险: 任务间互链用 `related_tasks`，不再写模糊的 `related`
+- 下一步: 继续观察真实任务中的字段使用
