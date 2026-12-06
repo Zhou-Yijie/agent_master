@@ -1,13 +1,14 @@
 ---
-id: kb-dsh-skill-discovery
+id: "kb-dsh-skill-discovery"
 title: "DSH 只发现 .dsh/skills 与 .agents/skills，且不递归扫描"
-type: technique
-status: active
+type: "technique"
+status: "active"
 tags: ["dsh", "skills", "workspace"]
 source_work: "2026-12-06-agent-master-bootstrap"
-created: 2026-12-06
-updated: 2026-12-06
-confidence: high
+created: "2026-12-06"
+updated: "2026-12-06"
+confidence: "high"
+project: "agent-master"
 ---
 
 # DSH 只发现 .dsh/skills 与 .agents/skills，且不递归扫描

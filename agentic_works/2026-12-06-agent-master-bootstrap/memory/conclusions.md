@@ -64,6 +64,22 @@
 - 影响: 首个 commit 前用户会看到明确警告；`check` 的“全绿”不再等于“可恢复”。
 - 备注: 警告而非错误，避免与“提交前跑 check”形成鸡生蛋死锁；提交后自动转为通过。
 
+## C9 — 项目是知识晋升的硬闸门
+
+- 状态: confirmed
+- 日期: 2026-12-06
+- 证据: `am.py kb new` 对无项目任务直接拒绝；`project link` 把本任务与两条已有知识迁移到 `agent-master`；`check_knowledge` 校验 `project` 与来源任务一致；临时副本测试通过。
+- 影响: 临时任务可以自由试错，不污染全局知识；要晋升先建项目/归组。代价是晋升前多一步。
+- 相关: [`projects/README.md`](../../../projects/README.md)
+
+## C10 — 代码在任务 `work/` 孵化，主仓库只带核心
+
+- 状态: confirmed
+- 日期: 2026-12-06
+- 证据: 任务模板新增 `work/.gitignore`；`check` 统计 work 待提交文件与体积；项目卡只记录 `repo` 位置。
+- 影响: 代码与任务上下文同目录，便于 Agent 协作；生成物/依赖默认过滤，避免主仓库膨胀；成熟后迁出。
+- 相关: [`agentic_works/README.md`](../../../agentic_works/README.md)
+
 ## 待晋升检查
 
 - C2 可整理为“工具选型/取舍”类知识；

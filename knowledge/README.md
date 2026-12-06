@@ -39,6 +39,7 @@ id: kb-dsh-skill-discovery
 title: "DSH 只发现 .dsh/skills 与 .agents/skills，且不递归扫描"
 type: technique
 status: active
+project: "my-project"
 tags: [dsh, skills, workspace]
 source_work: "2026-12-06-agent-master-bootstrap"
 created: 2026-12-06
@@ -53,8 +54,9 @@ confidence: high
 | `title` | 是 | **写成一句结论**，不是主题词 |
 | `type` | 是 | 上表六类 |
 | `status` | 是 | `draft` / `active` / `deprecated` |
+| `project` | 是 | 归属的 `projects/` 项目 slug；只有项目任务的结论可晋升 |
 | `tags` | 否 | 小写、短、少而准（3–6 个） |
-| `source_work` | 是 | 来源任务目录名；外部知识写来源 |
+| `source_work` | 是 | 来源任务目录名；该任务必须已归入同一项目 |
 | `created` / `updated` | 是 | `YYYY-MM-DD` |
 | `confidence` | 否 | `low` / `medium` / `high` |
 
@@ -72,9 +74,11 @@ confidence: high
 - 只是补充证据/例子 → 原地更新，`updated` 改日期；
 - 发现重复 → 合并到更完整的一条，另一条标 `deprecated` 并互链。
 
-## 晋升门槛（五问）
+## 晋升门槛（项目 + 五问）
 
-从任务 `conclusions.md` 晋升前，逐条回答：
+**先决条件：任务已归入 `projects/`。** 没有 `project` 的临时任务，结论只能留在任务 `memory/`，不得写入 `knowledge/`。要晋升，先建项目并 `project link`。
+
+从项目任务的 `conclusions.md` 晋升前，逐条回答：
 
 1. **可复用吗？** 换个任务还用得上吗？
 2. **有证据吗？** 代码、实验、文档、链接，至少一个。
@@ -82,7 +86,7 @@ confidence: high
 4. **能公开吗？** 不含密钥、隐私、内部未公开信息。
 5. **搜过了吗？** `knowledge/` 里没有重复；有就更新旧的。
 
-五问全过才写；否则留在任务里。
+项目 + 五问全过才写；否则留在任务里。外部资料也挂到项目下的研究任务，不单独漂在全局。
 
 ## 写法
 
@@ -98,9 +102,11 @@ confidence: high
 ```bash
 tools/am.py kb new <slug> --title "一句结论" --type technique --tags a,b --source <task>
 tools/am.py kb list
-tools/am.py index        # 重建 knowledge/INDEX.md
-tools/am.py check        # 校验 frontmatter / id 唯一 / 索引是否过期
+tools/am.py index        # 重建 projects/、agentic_works/、knowledge/ 三个索引
+tools/am.py check        # 校验 frontmatter / id 唯一 / 项目归属 / 来源任务 / 索引是否过期
 ```
+
+`--source` 必须是已归入项目的任务；工具会从任务卡推导 `project`，不需要手填。临时任务会直接拒绝。
 
 `knowledge/INDEX.md` 是生成物，不要手改。任务 `conclusions.md` 中引用知识时写相对路径，例如 `[kb-dsh-skill-discovery](dsh-skill-discovery.md)`。
 

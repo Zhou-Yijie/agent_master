@@ -2,6 +2,7 @@
 id: {{ID}}
 title: {{TITLE_YAML}}
 status: active
+project: {{PROJECT_YAML}}
 created: {{DATE}}
 updated: {{DATE}}
 tags: []
@@ -52,6 +53,7 @@ claims: []
 
 ## 关联资料
 
+- 项目：
 - 知识：
 - 源码：
 - 外部链接：

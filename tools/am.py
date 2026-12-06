@@ -18,11 +18,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKS = ROOT / "agentic_works"
+PROJECTS = ROOT / "projects"
 KNOWLEDGE = ROOT / "knowledge"
 SKILLS = ROOT / "skills"
 GIT_CODES = ROOT / "git_codes"
 TOOLS = ROOT / "tools"
 TASK_TEMPLATE = WORKS / "_template"
+PROJECT_TEMPLATE = PROJECTS / "_template"
 KB_TEMPLATE = KNOWLEDGE / "_template.md"
 MANIFEST = GIT_CODES / "manifest.json"
 
@@ -247,6 +249,83 @@ def read_task(path):
     return {"path": Path(path), "name": Path(path).name, "data": data, "body": body}
 
 
+def is_project_path(path):
+    resolved = Path(path).resolve()
+    return resolved.parent == PROJECTS.resolve() and not resolved.name.startswith("_")
+
+
+def project_dirs():
+    if not PROJECTS.exists():
+        return []
+    return sorted(
+        path for path in PROJECTS.iterdir()
+        if path.is_dir() and not path.name.startswith("_")
+    )
+
+
+def read_project(path):
+    readme = Path(path) / "README.md"
+    if not readme.exists():
+        return None
+    data, body, _ = parse_frontmatter(read_text(readme))
+    return {"path": Path(path), "name": Path(path).name, "data": data, "body": body}
+
+
+def lookup_project(reference):
+    reference = str(reference).strip()
+    if not reference:
+        return None
+    path_like = "/" in reference or "\\" in reference or reference in (".", "..")
+    candidate = Path(reference)
+    if candidate.exists() and candidate.is_dir():
+        resolved = candidate.resolve()
+        if is_project_path(resolved):
+            return resolved
+        if path_like or candidate.is_absolute():
+            return None
+    if not path_like and not reference.startswith("_"):
+        exact = PROJECTS / reference
+        if exact.is_dir() and is_project_path(exact):
+            return exact
+    matches = [path for path in project_dirs() if reference in path.name]
+    return matches[0] if len(matches) == 1 else None
+
+
+def resolve_project(reference):
+    path = lookup_project(reference)
+    if path:
+        return path
+    fail("找不到项目（或名字不唯一、越出 projects/）: " + str(reference))
+
+
+def project_exists(slug):
+    if not slug or "/" in slug or "\\" in slug:
+        return False
+    path = PROJECTS / slug
+    return is_project_path(path) and (path / "README.md").is_file()
+
+
+def project_tasks(project_id):
+    result = []
+    for path in task_dirs():
+        task = read_task(path)
+        if task and str(task["data"].get("project") or "") == project_id:
+            result.append(task)
+    return result
+
+
+def touch_project(project_id):
+    if not project_exists(project_id):
+        return
+    path = PROJECTS / project_id
+    project = read_project(path)
+    if not project:
+        return
+    data = project["data"]
+    data["updated"] = today()
+    write_frontmatter(path / "README.md", data, project["body"])
+
+
 def task_title(path):
     task = read_task(path)
     if task and task["data"].get("title"):
@@ -259,10 +338,10 @@ def is_task_path(path):
     return resolved.parent == WORKS.resolve() and not resolved.name.startswith("_")
 
 
-def resolve_task(reference):
-    reference = reference.strip()
+def lookup_task(reference):
+    reference = str(reference).strip()
     if not reference:
-        fail("任务名不能为空")
+        return None
     path_like = "/" in reference or "\\" in reference or reference in (".", "..")
     candidate = Path(reference)
     if candidate.exists() and candidate.is_dir():
@@ -270,19 +349,20 @@ def resolve_task(reference):
         if is_task_path(resolved):
             return resolved
         if path_like or candidate.is_absolute():
-            fail("任务目录必须位于 agentic_works/ 下，且不能是模板目录: " + reference)
-
+            return None
     if not path_like and not reference.startswith("_"):
         exact = WORKS / reference
         if exact.is_dir() and is_task_path(exact):
             return exact
-
     matches = [path for path in task_dirs() if reference in path.name]
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
-        fail("找不到任务: " + reference)
-    fail("任务名不唯一，请写完整目录名: " + ", ".join(path.name for path in matches))
+    return matches[0] if len(matches) == 1 else None
+
+
+def resolve_task(reference):
+    path = lookup_task(reference)
+    if path:
+        return path
+    fail("找不到任务（或名字不唯一、越出 agentic_works/）: " + str(reference))
 
 
 def cmd_new(args):
@@ -300,6 +380,9 @@ def cmd_new(args):
         fail("任务目录已存在: " + rel(dest))
     if not TASK_TEMPLATE.is_dir():
         fail("缺少任务模板: " + rel(TASK_TEMPLATE))
+    project = (args.project or "").strip()
+    if project and not project_exists(project):
+        fail("项目不存在: %s（先 am.py project new）" % project)
 
     shutil.copytree(
         str(TASK_TEMPLATE), str(dest),
@@ -310,6 +393,8 @@ def cmd_new(args):
         "TITLE": title,
         "TITLE_YAML": json.dumps(title, ensure_ascii=False),
         "SLUG": slug,
+        "PROJECT": project,
+        "PROJECT_YAML": json.dumps(project or None, ensure_ascii=False),
         "DATE": today(),
         "TIME": now().strftime("%H:%M"),
     }
@@ -329,10 +414,13 @@ def cmd_new(args):
         "- 下一步: 在任务卡中明确目标、范围与验收标准\n"
         % (stamp(), title, rel(dest)),
     )
+    if project:
+        touch_project(project)
     write_indexes()
     print("已创建任务: %s" % rel(dest))
     print("  任务卡: %s" % rel(dest / "README.md"))
     print("  记忆:   %s" % rel(dest / "memory" / "journal.md"))
+    print("  项目:   %s" % (project or "未归类（临时任务）"))
     print("下一步: 补全目标/验收标准，然后开始工作。")
 
 
@@ -342,11 +430,15 @@ def cmd_list(args):
         task = read_task(path)
         data = task["data"] if task else {}
         status = str(data.get("status") or "?").strip()
+        project = str(data.get("project") or "").strip()
         if not args.all and status in ("done", "archived"):
+            continue
+        if args.project and project != args.project:
             continue
         rows.append({
             "name": path.name,
             "status": status,
+            "project": project,
             "updated": str(data.get("updated") or ""),
             "title": str(data.get("title") or path.name),
             "path": rel(path),
@@ -361,7 +453,10 @@ def cmd_list(args):
         print("没有匹配的任务。用 --all 查看已结束任务，或 am.py new 创建。")
         return
     for row in rows:
-        print("%-8s %-10s  %-42s  %s" % (row["status"], row["updated"] or "-", row["name"], row["title"]))
+        print("%-8s %-10s  %-42s  %-20s  %s" % (
+            row["status"], row["updated"] or "-", row["name"],
+            row["project"] or "临时", row["title"],
+        ))
     total = len(task_dirs())
     print("\n显示 %d / %d 个任务。" % (len(rows), total))
 
@@ -409,6 +504,181 @@ def cmd_log(args):
 
 
 # ---------------------------------------------------------------------------
+# 项目
+# ---------------------------------------------------------------------------
+
+def knowledge_for_task(task_name):
+    return [
+        note for note in kb_notes()
+        if str(note["data"].get("source_work") or "") == task_name
+    ]
+
+
+def cmd_project_new(args):
+    slug = args.slug.lower()
+    if not SLUG_RE.match(slug):
+        fail("项目 slug 必须是 kebab-case")
+    title = args.title.strip()
+    if not title:
+        fail("项目标题不能为空")
+    if "\n" in title or "\r" in title:
+        fail("项目标题不能包含换行")
+    dest = PROJECTS / slug
+    if dest.exists():
+        fail("项目目录已存在: " + rel(dest))
+    if not (PROJECT_TEMPLATE / "README.md").is_file():
+        fail("缺少项目模板: " + rel(PROJECT_TEMPLATE / "README.md"))
+    shutil.copytree(
+        str(PROJECT_TEMPLATE), str(dest),
+        ignore=shutil.ignore_patterns(".DS_Store", "__pycache__", "*.pyc"),
+    )
+    mapping = {
+        "ID": slug,
+        "TITLE": title,
+        "TITLE_YAML": json.dumps(title, ensure_ascii=False),
+        "REPO": args.repo or "",
+        "REPO_YAML": json.dumps(args.repo or "", ensure_ascii=False),
+        "DATE": today(),
+    }
+    for path in dest.rglob("*"):
+        if path.is_file() and path.suffix.lower() in (".md", ".txt", ".yaml", ".yml", ".json"):
+            text = read_text(path)
+            if "{{" in text:
+                write_text(path, render(text, mapping))
+    write_indexes()
+    print("已创建项目: %s" % rel(dest))
+    print("  项目卡: %s" % rel(dest / "README.md"))
+    print("下一步: 开任务时加 --project %s，或用 project link 归组已有任务。" % slug)
+
+
+def cmd_project_list(args):
+    rows = []
+    for path in project_dirs():
+        project = read_project(path)
+        data = project["data"] if project else {}
+        tasks = project_tasks(path.name)
+        rows.append({
+            "name": path.name,
+            "title": str(data.get("title") or path.name),
+            "status": str(data.get("status") or "?"),
+            "updated": str(data.get("updated") or ""),
+            "total": len(tasks),
+            "active": sum(1 for task in tasks if task["data"].get("status") == "active"),
+            "repo": str(data.get("repo") or "-"),
+        })
+    rows.sort(key=lambda row: row["updated"], reverse=True)
+    rows.sort(key=lambda row: STATUS_ORDER.get(row["status"], 9))
+    if not rows:
+        print("还没有项目。用 am.py project new 创建。")
+        return
+    for row in rows:
+        print("%-8s %-10s %3d/%-3d  %-24s  %s" % (
+            row["status"], row["updated"] or "-", row["active"], row["total"],
+            row["name"], row["title"],
+        ))
+    print("\n共 %d 个项目。格式：活跃/总任务。" % len(rows))
+
+
+def cmd_project_show(args):
+    path = resolve_project(args.project)
+    project = read_project(path)
+    if not project:
+        fail("项目缺少 README.md: " + rel(path))
+    data = project["data"]
+    print("%s  [%s]" % (str(data.get("title") or path.name), str(data.get("status") or "?")))
+    print("  id:   %s" % path.name)
+    print("  repo: %s" % (str(data.get("repo") or "-")))
+    print("  file: %s" % rel(path / "README.md"))
+    tasks = project_tasks(path.name)
+    if not tasks:
+        print("  任务: 暂无（用 am.py new --project %s 或 project link 加入）" % path.name)
+        return
+    print("  任务 %d 个:" % len(tasks))
+    for task in tasks:
+        task_data = task["data"]
+        print("    %-8s %-10s %-42s %s" % (
+            str(task_data.get("status") or "?"),
+            str(task_data.get("updated") or "-"),
+            task["name"],
+            str(task_data.get("title") or task["name"]),
+        ))
+
+
+def cmd_project_status(args):
+    if args.value not in TASK_STATUSES:
+        fail("状态必须是: " + ", ".join(TASK_STATUSES))
+    path = resolve_project(args.project)
+    project = read_project(path)
+    if not project:
+        fail("项目缺少 README.md: " + rel(path))
+    data = project["data"]
+    data["status"] = args.value
+    data["updated"] = today()
+    write_frontmatter(path / "README.md", data, project["body"])
+    write_indexes()
+    print("%s -> status=%s" % (path.name, args.value))
+
+
+def cmd_project_link(args):
+    project_path = resolve_project(args.project)
+    project_id = project_path.name
+    task_paths = [resolve_task(value) for value in args.tasks]
+    plans = []
+    for task_path in task_paths:
+        task = read_task(task_path)
+        if not task:
+            fail("任务缺少 README.md: " + rel(task_path))
+        old_project = str(task["data"].get("project") or "")
+        if old_project and old_project != project_id:
+            fail("%s 已属于项目 %s；先 project unlink 再改归属" % (task_path.name, old_project))
+        notes = knowledge_for_task(task_path.name)
+        for note in notes:
+            note_project = str(note["data"].get("project") or "")
+            if note_project and note_project != project_id:
+                fail("%s 的知识条目 %s 已属于项目 %s，无法迁移" % (
+                    task_path.name, note["name"], note_project,
+                ))
+        plans.append((task_path, task, notes))
+
+    for task_path, task, notes in plans:
+        data = task["data"]
+        data["project"] = project_id
+        data["updated"] = today()
+        write_frontmatter(task_path / "README.md", data, task["body"])
+        for note in notes:
+            note_data = note["data"]
+            note_data["project"] = project_id
+            note_data["updated"] = today()
+            write_frontmatter(note["path"], note_data, note["body"])
+        print("linked    %s -> %s%s" % (
+            task_path.name, project_id,
+            ("（迁移知识 %d 条）" % len(notes)) if notes else "",
+        ))
+    touch_project(project_id)
+    write_indexes()
+
+
+def cmd_project_unlink(args):
+    task_path = resolve_task(args.task)
+    task = read_task(task_path)
+    if not task:
+        fail("任务缺少 README.md: " + rel(task_path))
+    old_project = str(task["data"].get("project") or "")
+    if not old_project:
+        fail("任务本来就不属于任何项目: " + task_path.name)
+    notes = knowledge_for_task(task_path.name)
+    if notes:
+        fail("任务还有知识条目引用，先处理再 unlink: " + ", ".join(note["name"] for note in notes))
+    data = task["data"]
+    data["project"] = None
+    data["updated"] = today()
+    write_frontmatter(task_path / "README.md", data, task["body"])
+    touch_project(old_project)
+    write_indexes()
+    print("unlinked  %s <- %s" % (task_path.name, old_project))
+
+
+# ---------------------------------------------------------------------------
 # 知识
 # ---------------------------------------------------------------------------
 
@@ -435,24 +705,39 @@ def cmd_kb_new(args):
         fail("知识标题不能包含换行")
     if not KB_TEMPLATE.is_file():
         fail("缺少知识模板: " + rel(KB_TEMPLATE))
+    source_task = lookup_task(args.source)
+    if not source_task:
+        fail("来源任务不存在: %s。知识只能来自任务，且该任务必须已归入项目。" % args.source)
+    task = read_task(source_task)
+    if not task:
+        fail("来源任务缺少 README.md: " + rel(source_task))
+    project = str(task["data"].get("project") or "").strip()
+    if not project:
+        fail("任务 %s 尚未归入项目；临时任务的结论只能留在任务 memory。先 project new/link。" % source_task.name)
+    if not project_exists(project):
+        fail("任务 %s 指向的项目不存在: %s" % (source_task.name, project))
     dest = KNOWLEDGE / (slug + ".md")
     if dest.exists():
         fail("知识文件已存在: " + rel(dest))
     tags = [tag.strip() for tag in (args.tags or "").split(",") if tag.strip()]
+    source = source_task.name
     mapping = {
         "SLUG": slug,
         "ID": "kb-" + slug,
         "TITLE": title,
         "TITLE_YAML": json.dumps(title, ensure_ascii=False),
         "TYPE": args.type,
+        "PROJECT": project,
+        "PROJECT_YAML": json.dumps(project, ensure_ascii=False),
         "TAGS": json.dumps(tags, ensure_ascii=False),
-        "SOURCE": args.source or "",
-        "SOURCE_YAML": json.dumps(args.source or "", ensure_ascii=False),
+        "SOURCE": source,
+        "SOURCE_YAML": json.dumps(source, ensure_ascii=False),
         "DATE": today(),
     }
     write_text(dest, render(read_text(KB_TEMPLATE), mapping))
     write_indexes()
     print("已创建知识: %s" % rel(dest))
+    print("  项目: %s" % project)
     print("下一步: 填写「一句话结论」「证据」「适用条件」，再把 status 改为 active。")
 
 
@@ -465,10 +750,11 @@ def cmd_kb_list(args):
     notes.sort(key=lambda note: KB_STATUS_ORDER.get(str(note["data"].get("status") or ""), 9))
     for note in notes:
         data = note["data"]
-        print("%-10s %-10s %-34s %s" % (
+        print("%-10s %-10s %-32s %-18s %s" % (
             str(data.get("status") or "?"),
             str(data.get("type") or "?"),
             str(data.get("id") or note["name"]),
+            str(data.get("project") or "-"),
             str(data.get("title") or note["name"]),
         ))
 
@@ -476,6 +762,15 @@ def cmd_kb_list(args):
 # ---------------------------------------------------------------------------
 # 索引
 # ---------------------------------------------------------------------------
+
+def project_cell(project):
+    project = str(project or "").strip()
+    if not project:
+        return "临时"
+    if project_exists(project):
+        return "[%s](../projects/%s/README.md)" % (md_cell(project), project)
+    return "!%s" % md_cell(project)
+
 
 def task_index_text():
     rows = []
@@ -486,6 +781,7 @@ def task_index_text():
             "name": path.name,
             "title": str(data.get("title") or path.name),
             "status": str(data.get("status") or "?"),
+            "project": str(data.get("project") or ""),
             "updated": str(data.get("updated") or ""),
         })
     rows.sort(key=lambda row: row["updated"], reverse=True)
@@ -495,9 +791,10 @@ def task_index_text():
         "<!-- 由 tools/am.py index 生成，请勿手改 -->",
         "# 任务索引",
         "",
-        "共 %d 个任务，活跃 %d 个。" % (
+        "共 %d 个任务，活跃 %d 个，临时 %d 个。" % (
             len(rows),
             sum(1 for row in rows if row["status"] == "active"),
+            sum(1 for row in rows if not row["project"]),
         ),
         "",
     ]
@@ -506,16 +803,17 @@ def task_index_text():
         return "\n".join(lines) + "\n"
 
     lines.extend([
-        "| 状态 | 更新 | 任务 | 标题 | 记忆 |",
-        "|---|---|---|---|---|",
+        "| 状态 | 更新 | 任务 | 项目 | 标题 | 记忆 |",
+        "|---|---|---|---|---|---|",
     ])
     for row in rows:
         base = row["name"]
-        lines.append("| %s | %s | [%s](%s/README.md) | %s | [journal](%s/memory/journal.md) |" % (
+        lines.append("| %s | %s | [%s](%s/README.md) | %s | %s | [journal](%s/memory/journal.md) |" % (
             md_cell(row["status"]),
             md_cell(row["updated"] or "-"),
             md_cell(base),
             base,
+            project_cell(row["project"]),
             md_cell(row["title"]),
             base,
         ))
@@ -538,26 +836,92 @@ def kb_index_text():
         "",
     ]
     if not notes:
-        lines.append("暂无知识。用 `tools/am.py kb new <slug> --title \"<一句结论>\" --type technique` 创建。")
+        lines.append("暂无知识。用 `tools/am.py kb new <slug> --title \"<一句结论>\" --type technique --source <task>` 创建。")
         return "\n".join(lines) + "\n"
 
     lines.extend([
-        "| 状态 | 类型 | 更新 | 知识 | 标签 | 来源任务 |",
-        "|---|---|---|---|---|---|",
+        "| 状态 | 类型 | 项目 | 更新 | 知识 | 标签 | 来源任务 |",
+        "|---|---|---|---|---|---|---|",
     ])
     for note in notes:
         data = note["data"]
         tags = data.get("tags") or []
         if not isinstance(tags, list):
             tags = [str(tags)]
-        lines.append("| %s | %s | %s | [%s](%s.md) | %s | %s |" % (
+        source = str(data.get("source_work") or "-")
+        if (WORKS / source).is_dir():
+            source_cell = "[%s](../agentic_works/%s/README.md)" % (md_cell(source), source)
+        else:
+            source_cell = md_cell(source)
+        lines.append("| %s | %s | %s | %s | [%s](%s.md) | %s | %s |" % (
             md_cell(data.get("status") or "?"),
             md_cell(data.get("type") or "?"),
+            project_cell(data.get("project")),
             md_cell(data.get("updated") or "-"),
             md_cell(data.get("title") or note["name"]),
             note["name"],
             md_cell(", ".join(str(tag) for tag in tags) or "-"),
-            md_cell(str(data.get("source_work") or "-")),
+            source_cell,
+        ))
+    return "\n".join(lines) + "\n"
+
+
+def project_index_text():
+    rows = []
+    all_tasks = task_dirs()
+    for path in project_dirs():
+        project = read_project(path)
+        data = project["data"] if project else {}
+        tasks = [
+            task for task in (
+                read_task(task_path) for task_path in all_tasks
+            ) if task and str(task["data"].get("project") or "") == path.name
+        ]
+        rows.append({
+            "name": path.name,
+            "title": str(data.get("title") or path.name),
+            "status": str(data.get("status") or "?"),
+            "updated": str(data.get("updated") or ""),
+            "repo": str(data.get("repo") or ""),
+            "total": len(tasks),
+            "active": sum(1 for task in tasks if task["data"].get("status") == "active"),
+        })
+    rows.sort(key=lambda row: row["updated"], reverse=True)
+    rows.sort(key=lambda row: STATUS_ORDER.get(row["status"], 9))
+
+    lines = [
+        "<!-- 由 tools/am.py index 生成，请勿手改 -->",
+        "# 项目索引",
+        "",
+        "共 %d 个项目，活跃 %d 个。" % (
+            len(rows),
+            sum(1 for row in rows if row["status"] == "active"),
+        ),
+        "",
+    ]
+    if not rows:
+        lines.append("暂无项目。用 `tools/am.py project new --slug <slug> --title \"<标题>\"` 创建。")
+        return "\n".join(lines) + "\n"
+
+    lines.extend([
+        "| 状态 | 更新 | 项目 | 标题 | 任务 | 活跃 | 仓库 |",
+        "|---|---|---|---|---|---|---|",
+    ])
+    for row in rows:
+        repo = row["repo"]
+        if repo.startswith(("http://", "https://")):
+            repo_cell = "[仓库](%s)" % repo
+        else:
+            repo_cell = md_cell(repo or "-")
+        lines.append("| %s | %s | [%s](%s/README.md) | %s | %d | %d | %s |" % (
+            md_cell(row["status"]),
+            md_cell(row["updated"] or "-"),
+            md_cell(row["name"]),
+            row["name"],
+            md_cell(row["title"]),
+            row["total"],
+            row["active"],
+            repo_cell,
         ))
     return "\n".join(lines) + "\n"
 
@@ -565,12 +929,14 @@ def kb_index_text():
 def write_indexes():
     write_text(WORKS / "INDEX.md", task_index_text())
     write_text(KNOWLEDGE / "INDEX.md", kb_index_text())
+    write_text(PROJECTS / "INDEX.md", project_index_text())
 
 
 def cmd_index(args):
     write_indexes()
     print("已重建索引:")
     print("  " + rel(WORKS / "INDEX.md"))
+    print("  " + rel(PROJECTS / "INDEX.md"))
     print("  " + rel(KNOWLEDGE / "INDEX.md"))
 
 
@@ -889,7 +1255,7 @@ class Checker:
 
 def check_structure(check):
     print("== 结构 ==")
-    for directory in (WORKS, KNOWLEDGE, SKILLS, GIT_CODES, TOOLS, ROOT / "docs"):
+    for directory in (WORKS, PROJECTS, KNOWLEDGE, SKILLS, GIT_CODES, TOOLS, ROOT / "docs"):
         if directory.is_dir():
             check.ok("目录存在: " + rel(directory))
         else:
@@ -902,6 +1268,7 @@ def check_structure(check):
         TOOLS / "am.py",
         KB_TEMPLATE,
         TASK_TEMPLATE / "README.md",
+        PROJECT_TEMPLATE / "README.md",
     ):
         if path.is_file():
             check.ok("文件存在: " + rel(path))
@@ -994,7 +1361,7 @@ def check_templates(check):
         check.err("缺少任务模板: " + rel(task_template))
     else:
         text = read_text(task_template)
-        for token in ("{{ID}}", "{{TITLE_YAML}}", "{{DATE}}"):
+        for token in ("{{ID}}", "{{TITLE_YAML}}", "{{PROJECT_YAML}}", "{{DATE}}"):
             if token not in text:
                 check.err("任务模板缺少占位符 " + token)
         data, _, has_fm = parse_frontmatter(text)
@@ -1007,19 +1374,78 @@ def check_templates(check):
         path = TASK_TEMPLATE / "memory" / name
         if not path.is_file():
             check.err("任务模板缺少 memory/" + name)
+    for name in ("work/.gitkeep", "work/.gitignore"):
+        path = TASK_TEMPLATE / name
+        if not path.is_file():
+            check.err("任务模板缺少 work 脚手架: " + name)
+    if (TASK_TEMPLATE / "work" / ".gitignore").is_file():
+        check.ok("任务模板 work/ 脚手架存在")
     if not KB_TEMPLATE.is_file():
         check.err("缺少知识模板: " + rel(KB_TEMPLATE))
     else:
         text = read_text(KB_TEMPLATE)
-        for token in ("{{ID}}", "{{TITLE_YAML}}", "{{TYPE}}", "{{TAGS}}", "{{SOURCE_YAML}}", "{{DATE}}"):
+        for token in ("{{ID}}", "{{TITLE_YAML}}", "{{TYPE}}", "{{PROJECT_YAML}}", "{{TAGS}}", "{{SOURCE_YAML}}", "{{DATE}}"):
             if token not in text:
                 check.err("知识模板缺少占位符 " + token)
         check.ok("知识模板占位符完整")
+    project_template = PROJECT_TEMPLATE / "README.md"
+    if not project_template.is_file():
+        check.err("缺少项目模板: " + rel(project_template))
+    else:
+        text = read_text(project_template)
+        for token in ("{{ID}}", "{{TITLE_YAML}}", "{{REPO_YAML}}", "{{DATE}}"):
+            if token not in text:
+                check.err("项目模板缺少占位符 " + token)
+        check.ok("项目模板占位符完整")
     skill_template = TOOLS / "templates" / "skill" / "SKILL.md"
     if skill_template.is_file():
         check.ok("技能模板存在")
     else:
         check.warn("缺少技能模板: " + rel(skill_template))
+
+
+def check_projects(check):
+    print("== 项目 ==")
+    projects = project_dirs()
+    if not projects:
+        check.warn("projects/ 还没有项目")
+    kb_ids = set()
+    for note in kb_notes():
+        note_id = note["data"].get("id")
+        if isinstance(note_id, str):
+            kb_ids.add(note_id)
+    for path in projects:
+        project = read_project(path)
+        if not project:
+            check.err("项目缺少 README.md: " + rel(path))
+            continue
+        data = project["data"]
+        label = path.name
+        for key in ("id", "title", "status", "created", "updated"):
+            if not data.get(key):
+                check.err("%s 缺少 frontmatter 字段 %s" % (label, key))
+        if data.get("id") and data["id"] != label:
+            check.err("%s 的 id 应为目录名" % label)
+        if not SLUG_RE.match(label):
+            check.err("项目目录名不是 kebab-case: " + label)
+        if data.get("status") not in TASK_STATUSES:
+            check.err("%s 的 status 非法: %s" % (label, data.get("status")))
+        for key in ("created", "updated"):
+            if data.get(key) and not is_date(data[key]):
+                check.err("%s 的 %s 不是 YYYY-MM-DD: %s" % (label, key, data[key]))
+        related = data.get("related_knowledge", [])
+        if related and not isinstance(related, list):
+            check.warn("%s 的 related_knowledge 应为列表" % label)
+        elif isinstance(related, list):
+            for ref in related:
+                ref = str(ref)
+                candidate = ref if ref.startswith("kb-") else "kb-" + ref
+                if candidate not in kb_ids:
+                    check.warn("%s 的 related_knowledge 找不到: %s" % (label, ref))
+        tasks = project_tasks(label)
+        check.ok("%s: %d 个任务" % (label, len(tasks)))
+    if projects:
+        check.ok("项目数量: %d" % len(projects))
 
 
 def check_tasks(check):
@@ -1049,6 +1475,14 @@ def check_tasks(check):
                 check.err("%s 缺少 frontmatter 字段 %s" % (label, key))
         if data.get("id") and data["id"] != label:
             check.err("%s 的 id 应为目录名" % label)
+        if "project" not in data:
+            check.err("%s 缺少 frontmatter 字段 project（临时任务写 null）" % label)
+        project = data.get("project")
+        if project not in (None, ""):
+            if not isinstance(project, str):
+                check.err("%s 的 project 应为字符串或 null" % label)
+            elif not project_exists(project):
+                check.err("%s 指向的项目不存在: %s" % (label, project))
         status = data.get("status")
         if status not in TASK_STATUSES:
             check.err("%s 的 status 非法: %s" % (label, status))
@@ -1064,6 +1498,11 @@ def check_tasks(check):
         for name in ("notes", "artifacts"):
             if not (path / name).is_dir():
                 check.warn("%s 缺少 %s/ 目录" % (label, name))
+        work = path / "work"
+        if not work.is_dir():
+            check.warn("%s 缺少 work/ 目录（代码孵化位置）" % label)
+        elif not (work / ".gitignore").is_file():
+            check.warn("%s 的 work/ 缺少 .gitignore（易把生成物带进仓库）" % label)
         if "{{" in str(data.get("title") or ""):
             check.err("%s 的标题还有模板占位符" % label)
 
@@ -1123,7 +1562,7 @@ def check_knowledge(check):
     for note in notes:
         data = note["data"]
         label = note["name"]
-        for key in ("id", "title", "type", "status", "source_work", "created", "updated"):
+        for key in ("id", "title", "type", "status", "project", "source_work", "created", "updated"):
             if not data.get(key):
                 check.err("%s 缺少 frontmatter 字段 %s" % (label, key))
         expected_id = "kb-" + label
@@ -1143,9 +1582,20 @@ def check_knowledge(check):
         for key in ("created", "updated"):
             if data.get(key) and not is_date(data[key]):
                 check.err("%s 的 %s 不是 YYYY-MM-DD" % (label, key))
+        project = str(data.get("project") or "")
+        if project and not project_exists(project):
+            check.err("%s 指向的项目不存在: %s" % (label, project))
         source = str(data.get("source_work") or "")
-        if source and not source.startswith("http") and not (WORKS / source).is_dir():
-            check.warn("%s 的 source_work 指向不存在的任务: %s" % (label, source))
+        source_task = lookup_task(source) if source else None
+        if not source_task:
+            check.err("%s 的 source_work 必须是已存在的任务: %s" % (label, source))
+        else:
+            source_data = read_task(source_task)["data"]
+            source_project = str(source_data.get("project") or "")
+            if source_project != project:
+                check.err("%s 的项目 %s 与来源任务 %s 的项目 %s 不一致" % (
+                    label, project or "-", source_task.name, source_project or "-",
+                ))
         if note["path"].stat().st_size > 64 * 1024:
             check.warn("%s 超过 64KB，考虑拆分" % label)
     if notes:
@@ -1156,6 +1606,7 @@ def check_indexes(check):
     print("== 索引 ==")
     expected = [
         (WORKS / "INDEX.md", task_index_text(), "任务索引"),
+        (PROJECTS / "INDEX.md", project_index_text(), "项目索引"),
         (KNOWLEDGE / "INDEX.md", kb_index_text(), "知识索引"),
     ]
     for path, text, label in expected:
@@ -1218,6 +1669,8 @@ def check_recovery(check):
         "tools/am.py",
         ".dsh/skills",
         "agentic_works/_template/README.md",
+        "projects/_template/README.md",
+        "projects/INDEX.md",
         "knowledge/_template.md",
         "git_codes/manifest.json",
     )
@@ -1296,11 +1749,24 @@ def check_hygiene(check):
     if not large:
         check.ok("没有超过 5MiB 的待提交文件")
 
+    work_files = [
+        name for name in files
+        if re.match(r"^agentic_works/[^/]+/work/", name)
+    ]
+    work_bytes = sum((ROOT / name).stat().st_size for name in work_files)
+    if len(work_files) > 100 or work_bytes > 2 * 1024 * 1024:
+        check.warn("work/ 待提交内容偏多：%d 个文件，%.1f MiB；只带核心代码，其余忽略或迁出" % (
+            len(work_files), work_bytes / 1024 / 1024,
+        ))
+    elif work_files:
+        check.ok("work/ 待提交文件 %d 个，%.1f MiB" % (len(work_files), work_bytes / 1024 / 1024))
+
 
 def cmd_check(args):
     check = Checker()
     check_structure(check)
     check_templates(check)
+    check_projects(check)
     check_skills(check)
     check_tasks(check)
     check_knowledge(check)
@@ -1331,10 +1797,12 @@ def build_parser():
     new = sub.add_parser("new", help="创建任务工作区")
     new.add_argument("--title", required=True, help="任务标题（中文可用）")
     new.add_argument("--slug", help="kebab-case 短名；中文标题必须指定")
+    new.add_argument("--project", help="归入的项目 slug；省略则为临时任务")
     new.set_defaults(func=cmd_new)
 
     listing = sub.add_parser("list", help="列出任务")
     listing.add_argument("--all", action="store_true", help="包含 done/archived")
+    listing.add_argument("--project", help="只看某个项目")
     listing.add_argument("--json", action="store_true", help="输出 JSON")
     listing.set_defaults(func=cmd_list)
 
@@ -1354,6 +1822,30 @@ def build_parser():
 
     check = sub.add_parser("check", help="检查结构、技能、索引、清单与入库卫生")
     check.set_defaults(func=cmd_check)
+
+    project = sub.add_parser("project", help="长期项目操作")
+    project_sub = project.add_subparsers(dest="project_command", required=True)
+    project_new = project_sub.add_parser("new", help="创建项目")
+    project_new.add_argument("--slug", required=True, help="kebab-case 项目 id")
+    project_new.add_argument("--title", required=True, help="项目标题")
+    project_new.add_argument("--repo", default="", help="代码仓库 URL/路径")
+    project_new.set_defaults(func=cmd_project_new)
+    project_list = project_sub.add_parser("list", help="列出项目")
+    project_list.set_defaults(func=cmd_project_list)
+    project_show = project_sub.add_parser("show", help="查看项目与任务")
+    project_show.add_argument("project")
+    project_show.set_defaults(func=cmd_project_show)
+    project_status = project_sub.add_parser("status", help="更新项目状态")
+    project_status.add_argument("project")
+    project_status.add_argument("value", choices=TASK_STATUSES)
+    project_status.set_defaults(func=cmd_project_status)
+    project_link = project_sub.add_parser("link", help="把任务归入项目")
+    project_link.add_argument("project")
+    project_link.add_argument("tasks", nargs="+", help="任务目录名或唯一片段")
+    project_link.set_defaults(func=cmd_project_link)
+    project_unlink = project_sub.add_parser("unlink", help="把任务移出项目")
+    project_unlink.add_argument("task")
+    project_unlink.set_defaults(func=cmd_project_unlink)
 
     kb = sub.add_parser("kb", help="知识操作")
     kb_sub = kb.add_subparsers(dest="kb_command", required=True)

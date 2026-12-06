@@ -3,6 +3,7 @@ id: {{ID}}
 title: {{TITLE_YAML}}
 type: {{TYPE}}
 status: draft
+project: {{PROJECT_YAML}}
 tags: {{TAGS}}
 source_work: {{SOURCE_YAML}}
 created: {{DATE}}

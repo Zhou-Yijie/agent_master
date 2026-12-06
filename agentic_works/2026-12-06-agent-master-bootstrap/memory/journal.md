@@ -60,3 +60,17 @@
 - 结果/证据: `tools/am.py check` 29 项通过、0 警告、0 错误
 - 决策/风险: 任务间互链用 `related_tasks`，不再写模糊的 `related`
 - 下一步: 继续观察真实任务中的字段使用
+
+## 2026-12-06 11:55 — 实现 projects/ 项目层与知识闸门
+- 请求/目标: 按用户确认引入 projects/ 项目层、知识闸门、任务 work/ 代码孵化
+- 动作: 新增 projects/README、项目模板、agent-master 项目卡；`am.py` 增加 project new/list/show/status/link/unlink、`new --project`、`kb new` 项目校验、项目索引/检查；任务模板加 project 与 work/
+- 结果/证据: `project link` 把本任务与 2 条知识迁移到 agent-master；临时副本验证临时任务 kb 被拒、项目任务可晋升、unlink 有知识时被拒
+- 决策/风险: 知识必须归属项目；`work/` 只带核心，生成物由任务级 .gitignore 排除
+- 下一步: 更新文档、回归、提交并 push
+
+## 2026-12-06 11:55 — 回归测试项目闸门与任务迁移
+- 请求/目标: 验证项目层不会破坏旧流程
+- 动作: 临时副本跑 project new、new --project、临时任务 kb 拒绝、项目任务 kb 成功、project link/unlink、check
+- 结果/证据: 迁移 2 条知识；unlink 有引用时拒绝；项目索引/任务索引/知识索引同步；`check` 无错误
+- 决策/风险: 现有知识必须有 project；任务 `project` 字段缺失会被 check 拦截
+- 下一步: 文档一致性检查、提交、push origin

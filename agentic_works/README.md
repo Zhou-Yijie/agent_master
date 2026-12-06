@@ -2,6 +2,8 @@
 
 每个新任务一个独立文件夹。**任务卡是契约，`memory/` 是项目记忆，二者都不依赖 DSH 会话存活。**
 
+任务可以属于 `projects/` 下的长期项目；没有 `project` 的是**临时任务**。只有项目任务的结论才有资格晋升到 `knowledge/`。
+
 ## 一任务一目录
 
 命名：`YYYY-MM-DD-<kebab-slug>`（创建日期 + 英文短名）。
@@ -14,7 +16,11 @@
 创建：
 
 ```bash
-tools/am.py new --slug refactor-demo --title "重构 demo 服务"
+# 项目任务
+tools/am.py new --slug refactor-demo --title "重构 demo 服务" --project my-project
+
+# 临时任务（后续可归组）
+tools/am.py new --slug scratch-analysis --title "临时排查"
 ```
 
 ## 目录结构
@@ -27,7 +33,8 @@ agentic_works/2026-12-06-refactor-demo/
 │   ├── conclusions.md         # 阶段性结论（编号、状态、证据）
 │   └── open-questions.md      # 未决问题、风险、阻塞
 ├── notes/                     # 调研、草稿、证据、patch
-└── artifacts/                 # 产物（小文件；大文件见下方策略）
+├── artifacts/                 # 产物（小文件；大文件见下方策略）
+└── work/                      # 代码孵化：只带核心源码（见下方策略）
 ```
 
 `_template/` 是模板，`am.py new` 会复制它；不要直接改已创建任务的结构。
@@ -41,6 +48,7 @@ agentic_works/2026-12-06-refactor-demo/
 id: 2026-12-06-refactor-demo
 title: "重构 demo 服务"
 status: active
+project: "my-project"
 created: 2026-12-06
 updated: 2026-12-06
 tags: []
@@ -52,6 +60,26 @@ claims: []
 ```
 
 `status` 取值：`active` / `paused` / `blocked` / `done` / `archived`。
+
+`project` 取值：`projects/` 下的项目 slug，或 `null`。归属真源是任务卡，不是项目卡。
+
+## 临时任务 vs 项目任务
+
+| | 临时任务 | 项目任务 |
+|---|---|---|
+| `project` | 省略 / `null` | `projects/<slug>` |
+| 记忆 | 任务目录内 | 任务目录内 |
+| 结论晋升 knowledge | **不允许** | 允许（项目 + 五问） |
+| 收尾 | 可 `done/archived` | 可 `done/archived` |
+
+先有多个临时任务、后决定合并成项目时：
+
+```bash
+tools/am.py project new --slug my-project --title "我的长期项目"
+tools/am.py project link my-project 2026-12-01-task-a 2026-12-03-task-b
+```
+
+`project link` 会修改任务卡的 `project`，并迁移这些任务已有的手动知识条目的项目归属。已有知识条目引用的任务，`project unlink` 会拒绝。
 
 正文：
 
@@ -100,7 +128,7 @@ claims: []
 - 编号 `C1...`，状态 `confirmed / provisional / superseded`。
 - 每条必须有证据；没有证据就标 `provisional`。
 - 被推翻的结论保留，标 `superseded` 并指向新结论。
-- **这里是 knowledge 晋升的候选池**。
+- **项目任务的 conclusions 才是 knowledge 晋升的候选池**；临时任务的结论留在本地。
 
 ### open-questions.md：未决问题
 
@@ -134,7 +162,7 @@ claims: []
 
 - [ ] 验收标准逐条确认
 - [ ] `conclusions.md` 完整；`open-questions.md` 清空或转成后续任务
-- [ ] 可复用知识已晋升 `knowledge/`，或明确“不需要”
+- [ ] 任务已归入项目；可复用知识已晋升，或明确“不需要/暂不晋升”
 - [ ] 重复流程已沉淀 `skills/`（如适用）
 - [ ] 产物路径、未提交的大文件位置写清
 - [ ] 任务卡 `status` 改 `done`，`updated` 更新
@@ -146,6 +174,13 @@ claims: []
 - 大文件（>5 MiB）、模型权重、视频、数据集：不放 Git。存外部，任务卡写链接；或放到任务内并在**该任务** `.gitignore` 中排除。
 - 临时下载、日志、缓存放 `scratch/` 或 `/tmp`，不要进任务目录。
 - 产物命名带日期/版本，例如 `artifacts/2026-12-06-benchmark.csv`。
+
+## work/ 代码策略
+
+- 只放**核心源码**，不放整个项目、依赖、构建产物、数据集、模型。
+- `work/.gitignore` 已排除常见生成物；新增工具链时补规则。
+- `am.py check` 会统计待提交的 `work/` 文件数与体积，超过阈值给警告。
+- 代码成熟后迁到独立仓库，项目卡 `repo` 写新地址；任务目录保留决策记忆。
 
 ## 多会话与并发
 
@@ -164,3 +199,6 @@ claims: []
 | 任务完成后删除目录 | 丢失决策证据 | 改 `done`/`archived`，保留 |
 | 把源码/大文件放 artifacts | 仓库膨胀 | 外部存储 + 链接 |
 | 不更新 INDEX | 找不到任务 | `am.py index` |
+| 临时任务直接晋升知识 | 全局知识失去项目上下文 | 先建项目并 `project link`，再晋升 |
+| 把整个项目塞进 work/ | 主仓库膨胀 | 只带核心代码，其余忽略/迁出 |
+| 任务换项目不处理知识 | 知识项目归属错误 | 先处理知识条目，再 unlink/link |

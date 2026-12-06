@@ -1,0 +1,20 @@
+# work/ 只带核心源码；生成物、依赖、大文件默认不提交
+__pycache__/
+*.py[cod]
+node_modules/
+.venv/
+venv/
+dist/
+build/
+target/
+.next/
+coverage/
+*.log
+*.tmp
+*.zip
+*.tar.gz
+*.tgz
+*.mp4
+*.mov
+*.sqlite
+*.db

@@ -1,13 +1,14 @@
 ---
-id: kb-cli-path-containment
+id: "kb-cli-path-containment"
 title: "把用户输入拼进文件路径时，必须校验解析后的父目录"
-type: pitfall
-status: active
+type: "pitfall"
+status: "active"
 tags: ["cli", "security", "path"]
 source_work: "2026-12-06-agent-master-bootstrap"
-created: 2026-12-06
-updated: 2026-12-06
-confidence: high
+created: "2026-12-06"
+updated: "2026-12-06"
+confidence: "high"
+project: "agent-master"
 ---
 
 # 把用户输入拼进文件路径时，必须校验解析后的父目录
