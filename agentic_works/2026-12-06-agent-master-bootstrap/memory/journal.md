@@ -81,3 +81,10 @@
 - 结果/证据: keychain 无 github 条目；两把 SSH key 均 publickey denied；`~/.git-credentials` 的 token API 返回 401；本地提交 97d5809 就绪
 - 决策/风险: 不在对话或日志中暴露 token；不把凭据写进仓库；等待用户更新 PAT 或授权 SSH key
 - 下一步: 凭据可用后执行 `git push origin main`，再把“已 push”勾上
+
+## 2026-12-06 12:42 — 已通过 SSH push 到 origin
+- 请求/目标: 用新 SSH key 完成 push
+- 动作: 验证默认 SSH 身份（Hi Zhou-Yijie!）；origin 从 HTTPS 切到 `git@github.com:Zhou-Yijie/agent_master.git`；push main
+- 结果/证据: `b36b14c..558324d  main -> main`；origin 已切 SSH；`main...origin/main` 同步
+- 决策/风险: 不再依赖失效的 PAT/keychain；后续 push 走 SSH，首次可能在别的终端提示确认 host key
+- 下一步: 记录 push 成功并再推一次；任务后续只剩 Q9/Q10 等演进项
