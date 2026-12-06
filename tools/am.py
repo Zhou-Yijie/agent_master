@@ -118,6 +118,8 @@ def days_since(value):
 
 def parse_scalar(raw):
     value = raw.strip()
+    if value and not value.startswith(('"', "'")):
+        value = re.sub(r"\s+#.*$", "", value).strip()
     if value == "":
         return ""
     if value.startswith("[") and value.endswith("]"):

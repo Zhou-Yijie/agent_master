@@ -40,7 +40,7 @@ agentic_works/2026-12-06-refactor-demo/
 ---
 id: 2026-12-06-refactor-demo
 title: "重构 demo 服务"
-status: active          # active | paused | blocked | done | archived
+status: active
 created: 2026-12-06
 updated: 2026-12-06
 tags: []
@@ -50,6 +50,8 @@ related_tasks: []
 claims: []
 ---
 ```
+
+`status` 取值：`active` / `paused` / `blocked` / `done` / `archived`。
 
 正文：
 
